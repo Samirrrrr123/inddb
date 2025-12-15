@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IndexedDB Работа</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 900px;
+            margin: 20px auto;
+            padding: 20px;
+        }
+        
+        .controls {
+            background: #f0f0f0;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        
+        input {
+            padding: 8px;
+            margin: 5px;
+            width: 200px;
+        }
+        
+        button {
+            padding: 8px 15px;
+            margin: 5px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background: #45a049;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        
+        th, td {
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: left;
+        }
+        
+        th {
+            background: #f2f2f2;
+        }
+        
+        .action {
+            color: blue;
+            cursor: pointer;
+            text-decoration: underline;
+            margin: 0 5px;
+        }
+        
+        .action:hover {
+            color: darkblue;
+        }
+        
+        .edit-input {
+            width: 90%;
+            padding: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Работа с IndexedDB</h1>
+    
+    <div class="controls">
+        <h3>Добавить запись</h3>
+        <input type="text" id="keyInput" placeholder="Ключ (уникальный)">
+        <input type="text" id="valueInput" placeholder="Значение">
+        <button onclick="saveItem()">Сохранить</button>
+        <button onclick="clearAll()">Очистить всё</button>
+    </div>
+    
+    <h3>Данные в базе:</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Ключ</th>
+                <th>Значение</th>
+                <th>Изменить</th>
+                <th>Удалить</th>
+            </tr>
+        </thead>
+        <tbody id="dataTable">
+        </tbody>
+    </table>
+
+    <script>
+        let db;
+        const dbName = 'MyDatabase';
+        const tableName = 'myStore';
+        
+        // ЗАДАНИЕ 1
+        const request = indexedDB.open(dbName, 1);
+        
+        request.onupgradeneeded = function(event) {
+            db = event.target.result;
+            if (!db.objectStoreNames.contains(tableName)) {
+                db.createObjectStore(tableName);
+            }
+        };
+        
+        request.onsuccess = function(event) {
+            db = event.target.result;
+            console.log('База данных открыта');
+            updateTable();
+        };
+        
+        request.onerror = function(event) {
+            console.log('Ошибка:', event.target.error);
+        };
+        
+        // ЗАДАНИЕ 2
+        function updateTable() {
+            const tbody = document.getElementById('dataTable');
+            tbody.innerHTML = '';
+            
+            const transaction = db.transaction([tableName], 'readonly');
+            const store = transaction.objectStore(tableName);
+            const cursorRequest = store.openCursor();
+            
+            cursorRequest.onsuccess = function(event) {
+                const cursor = event.target.result;
+                
+                if (!cursor) {
+                    if (tbody.innerHTML === '') {
+                        tbody.innerHTML = '<tr><td colspan="4">Нет данных</td></tr>';
+                    }
+                    return;
+                }
+                
+                const row = document.createElement('tr');
+                const keyCell = document.createElement('td');
+                const valueCell = document.createElement('td');
+                const editCell = document.createElement('td');
+                const deleteCell = document.createElement('td');
+                
+                keyCell.textContent = cursor.key;
+                valueCell.textContent = cursor.value;
+                valueCell.contentEditable = true;
+                valueCell.className = 'edit-input';
+                
+                const editSpan = document.createElement('span');
+                editSpan.className = 'action';
+                editSpan.textContent = 'Изменить';
+                editSpan.onclick = function() {
+                    updateItem(cursor.key);
+                };
+                
+                const deleteSpan = document.createElement('span');
+                deleteSpan.className = 'action';
+                deleteSpan.textContent = 'Удалить';
+                deleteSpan.onclick = function() {
+                    deleteItem(cursor.key);
+                };
+                
+                editCell.appendChild(editSpan);
+                deleteCell.appendChild(deleteSpan);
+                
+                row.appendChild(keyCell);
+                row.appendChild(valueCell);
+                row.appendChild(editCell);
+                row.appendChild(deleteCell);
+                
+                tbody.appendChild(row);
+                
+                cursor.continue();
+            };
+        }
+        
+        // ЗАДАНИЕ 3
+        function saveItem() {
+            const key = document.getElementById('keyInput').value.trim();
+            const value = document.getElementById('valueInput').value.trim();
+            
+            if (!key || !value) {
+                alert('Заполните ключ и значение');
+                return;
+            }
+            
+            const transaction = db.transaction([tableName], 'readwrite');
+            const store = transaction.objectStore(tableName);
+            
+            const request = store.put(value, key);
+            
+            request.onsuccess = function() {
+                document.getElementById('keyInput').value = '';
+                document.getElementById('valueInput').value = '';
+                updateTable();
+                alert('Запись успешно добавлена');
+            };
+            
+            request.onerror = function() {
+                alert('Ошибка при добавлении');
+            };
+        }
+        
+        // ЗАДАНИЕ 4
+        function updateItem(key) {
+            const row = event.target.closest('tr');
+            const newValue = row.cells[1].textContent;
+            
+            const transaction = db.transaction([tableName], 'readwrite');
+            const store = transaction.objectStore(tableName);
+            
+            const request = store.put(newValue, key);
+            
+            request.onsuccess = function() {
+                alert('Запись успешно изменена');
+            };
+            
+            request.onerror = function() {
+                alert('Ошибка при изменении');
+            };
+        }
+        
+        // ЗАДАНИЕ 5
+        function deleteItem(key) {
+            if (!confirm('Удалить запись?')) return;
+            
+            const transaction = db.transaction([tableName], 'readwrite');
+            const store = transaction.objectStore(tableName);
+            
+            const request = store.delete(key);
+            
+            request.onsuccess = function() {
+                updateTable();
+                alert('Запись успешно удалена');
+            };
+            
+            request.onerror = function() {
+                alert('Ошибка при удалении');
+            };
+        }
+        
+        function clearAll() {
+            if (!confirm('Удалить все записи?')) return;
+            
+            const transaction = db.transaction([tableName], 'readwrite');
+            const store = transaction.objectStore(tableName);
+            const clearRequest = store.clear();
+            
+            clearRequest.onsuccess = function() {
+                updateTable();
+                alert('Все записи удалены');
+            };
+        }
+        
+        window.onload = function() {
+            document.getElementById('keyInput').focus();
+        };
+    </script>
+</body>
+</html>
